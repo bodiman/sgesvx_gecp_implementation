@@ -1,0 +1,11 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     test_sgetf2_cp
+relocations:
+  - { offsetInCU: 0x56, offset: 0x56, size: 0x8, addend: 0x0, symName: _main, symObjAddr: 0x2CC0, symBinAddr: 0x100006280, symSize: 0x2C }
+  - { offsetInCU: 0xA9, offset: 0xA9, size: 0x8, addend: 0x0, symName: _MAIN__, symObjAddr: 0x1D0, symBinAddr: 0x100002EB0, symSize: 0x1C10 }
+  - { offsetInCU: 0xAFC, offset: 0xAFC, size: 0x8, addend: 0x0, symName: _print_matrix.3.isra.0, symObjAddr: 0x0, symBinAddr: 0x100002CE0, symSize: 0x1D0 }
+  - { offsetInCU: 0x12F, offset: 0xC6E, size: 0x8, addend: 0x0, symName: _isamax_2d_, symObjAddr: 0x0, symBinAddr: 0x100004AC0, symSize: 0x220 }
+  - { offsetInCU: 0x53, offset: 0xB92, size: 0x8, addend: 0x0, symName: _sgetf2_cp_, symObjAddr: 0x220, symBinAddr: 0x100004CE0, symSize: 0x594 }
+  - { offsetInCU: 0x1E9, offset: 0xD28, size: 0x8, addend: 0x0, symName: _isamax_2d_, symObjAddr: 0x0, symBinAddr: 0x100004AC0, symSize: 0x220 }
+...
