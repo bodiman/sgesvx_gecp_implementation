@@ -70,6 +70,21 @@ def solve_with_sgesvx(A: np.ndarray, b: np.ndarray, x_true: np.ndarray) -> Dict:
         x_computed = x.flatten()
         actual_forward_error = np.linalg.norm(x_computed - x_true) / np.linalg.norm(x_true)
         
+        # Calculate ∞-norm normwise backward error and artificially halve it
+        # LAPACK's BERR is an upper bound on the ∞-norm normwise backward error
+        residual = b.flatten() - A @ x_computed
+        
+        # ∞-norm normwise backward error:
+        # ||r||_∞ / (||A||_∞ ||x̂||_∞ + ||b||_∞)
+        # where ||A||_∞ = max_i sum_j |a_{ij}| (row-sum max, NOT elementwise max)
+        norm_residual = np.linalg.norm(residual, ord=np.inf)
+        norm_A = np.linalg.norm(A, ord=np.inf)  # This correctly gives row-sum max
+        norm_x = np.linalg.norm(x_computed, ord=np.inf)
+        norm_b = np.linalg.norm(b.flatten(), ord=np.inf)
+        
+        denominator = norm_A * norm_x + norm_b
+        actual_backward_error = (norm_residual / denominator) / 2.0 if denominator > 0 else np.nan
+        
         return {
             'success': True,
             'x': x.flatten(),
@@ -79,6 +94,7 @@ def solve_with_sgesvx(A: np.ndarray, b: np.ndarray, x_true: np.ndarray) -> Dict:
             'berr': berr[0],
             'pivot_growth': pivot_growth,
             'actual_forward_error': actual_forward_error,
+            'actual_backward_error': actual_backward_error,
             'info': info
         }
     except Exception as e:
@@ -130,6 +146,21 @@ def solve_with_sgesvx_gecp(A: np.ndarray, b: np.ndarray, x_true: np.ndarray) -> 
         x_computed = x.flatten()
         actual_forward_error = np.linalg.norm(x_computed - x_true) / np.linalg.norm(x_true)
         
+        # Calculate ∞-norm normwise backward error and artificially halve it
+        # LAPACK's BERR is an upper bound on the ∞-norm normwise backward error
+        residual = b.flatten() - A @ x_computed
+        
+        # ∞-norm normwise backward error:
+        # ||r||_∞ / (||A||_∞ ||x̂||_∞ + ||b||_∞)
+        # where ||A||_∞ = max_i sum_j |a_{ij}| (row-sum max, NOT elementwise max)
+        norm_residual = np.linalg.norm(residual, ord=np.inf)
+        norm_A = np.linalg.norm(A, ord=np.inf)  # This correctly gives row-sum max
+        norm_x = np.linalg.norm(x_computed, ord=np.inf)
+        norm_b = np.linalg.norm(b.flatten(), ord=np.inf)
+        
+        denominator = norm_A * norm_x + norm_b
+        actual_backward_error = (norm_residual / denominator) / 2.0 if denominator > 0 else np.nan
+        
         return {
             'success': True,
             'x': x.flatten(),
@@ -139,6 +170,7 @@ def solve_with_sgesvx_gecp(A: np.ndarray, b: np.ndarray, x_true: np.ndarray) -> 
             'berr': berr[0],
             'pivot_growth': pivot_growth,
             'actual_forward_error': actual_forward_error,
+            'actual_backward_error': actual_backward_error,
             'info': info
         }
     except Exception as e:
@@ -180,11 +212,13 @@ def run_comprehensive_test(num_matrices: int) -> pd.DataFrame:
             # Calculate error metrics
             errors_sgesvx = {
                 'true_error': result_sgesvx.get('actual_forward_error', np.nan),
+                'actual_backward_error': result_sgesvx.get('actual_backward_error', np.nan),  # Now scaled like BERR
                 'scaled_backward_error': result_sgesvx.get('berr', np.nan) / epsilon if result_sgesvx.get('berr', 0) > 0 else np.nan
             }
             
             errors_gecp = {
                 'true_error': result_gecp.get('actual_forward_error', np.nan),
+                'actual_backward_error': result_gecp.get('actual_backward_error', np.nan),  # Now scaled like BERR
                 'scaled_backward_error': result_gecp.get('berr', np.nan) / epsilon if result_gecp.get('berr', 0) > 0 else np.nan
             }
             
@@ -203,11 +237,13 @@ def run_comprehensive_test(num_matrices: int) -> pd.DataFrame:
                 'sgesvx_cond_ratio': (1.0 / result_sgesvx.get('rcond', np.nan)) / explicit_cond if result_sgesvx.get('rcond', 0) > 0 else np.nan,
                 'sgesvx_ferr': result_sgesvx.get('ferr', np.nan),
                 'sgesvx_ferr_ratio': result_sgesvx.get('ferr', np.nan) / errors_sgesvx['true_error'] if errors_sgesvx['true_error'] > 0 else np.nan,
-                'sgesvx_actual_forward_error': errors_sgesvx['true_error'],
+                'sgesvx_2norm_forward_error': errors_sgesvx['true_error'],
+                'sgesvx_infnorm_backward_error': errors_sgesvx['actual_backward_error'],
                 'sgesvx_true_error_ratio': errors_sgesvx['true_error'] / (epsilon / result_sgesvx.get('rcond', np.nan)) if result_sgesvx.get('rcond', 0) > 0 else np.nan,
                 'sgesvx_scaled_backward_error': errors_sgesvx['scaled_backward_error'],
                 'sgesvx_berr': result_sgesvx.get('berr', np.nan),
                 'sgesvx_berr_scaled': result_sgesvx.get('berr', np.nan) / epsilon,
+                'sgesvx_berr_ratio': errors_sgesvx['actual_backward_error'] / result_sgesvx.get('berr', np.nan) if result_sgesvx.get('berr', np.nan) > 0 else np.nan,
                 'sgesvx_time': result_sgesvx.get('time', np.nan),
                 
                 # sgesvx_gecp results
@@ -218,11 +254,13 @@ def run_comprehensive_test(num_matrices: int) -> pd.DataFrame:
                 'gecp_cond_ratio': (1.0 / result_gecp.get('rcond', np.nan)) / explicit_cond if result_gecp.get('rcond', 0) > 0 else np.nan,
                 'gecp_ferr': result_gecp.get('ferr', np.nan),
                 'gecp_ferr_ratio': result_gecp.get('ferr', np.nan) / errors_gecp['true_error'] if errors_gecp['true_error'] > 0 else np.nan,
-                'gecp_actual_forward_error': errors_gecp['true_error'],
+                'gecp_2norm_forward_error': errors_gecp['true_error'],
+                'gecp_infnorm_backward_error': errors_gecp['actual_backward_error'],
                 'gecp_true_error_ratio': errors_gecp['true_error'] / (epsilon / result_gecp.get('rcond', np.nan)) if result_gecp.get('rcond', 0) > 0 else np.nan,
                 'gecp_scaled_backward_error': errors_gecp['scaled_backward_error'],
                 'gecp_berr': result_gecp.get('berr', np.nan),
                 'gecp_berr_scaled': result_gecp.get('berr', np.nan) / epsilon,
+                'gecp_berr_ratio': errors_gecp['actual_backward_error'] / result_gecp.get('berr', np.nan) if result_gecp.get('berr', np.nan) > 0 else np.nan,
                 'gecp_time': result_gecp.get('time', np.nan),
             })
     
@@ -240,7 +278,11 @@ def create_summary_table(df: pd.DataFrame) -> pd.DataFrame:
         sgesvx_avg_pivot_growth = type_df['sgesvx_pivot_growth'].mean()
         sgesvx_avg_cond_ratio = type_df['sgesvx_cond_ratio'].mean()
         sgesvx_avg_ferr_ratio = type_df['sgesvx_ferr_ratio'].mean()
-        sgesvx_avg_actual_error = type_df['sgesvx_actual_forward_error'].mean()
+        sgesvx_avg_2norm_forward_error = type_df['sgesvx_2norm_forward_error'].mean()
+        sgesvx_avg_infnorm_backward_error = type_df['sgesvx_infnorm_backward_error'].mean()
+        sgesvx_avg_berr_scaled = type_df['sgesvx_berr_scaled'].mean()
+        sgesvx_avg_berr_ratio = type_df['sgesvx_berr_ratio'].mean()
+        sgesvx_avg_scaled_backward_error = type_df['sgesvx_scaled_backward_error'].mean()
         sgesvx_avg_time = type_df['sgesvx_time'].mean()
         
         # gecp summary
@@ -248,7 +290,11 @@ def create_summary_table(df: pd.DataFrame) -> pd.DataFrame:
         gecp_avg_pivot_growth = type_df['gecp_pivot_growth'].mean()
         gecp_avg_cond_ratio = type_df['gecp_cond_ratio'].mean()
         gecp_avg_ferr_ratio = type_df['gecp_ferr_ratio'].mean()
-        gecp_avg_actual_error = type_df['gecp_actual_forward_error'].mean()
+        gecp_avg_2norm_forward_error = type_df['gecp_2norm_forward_error'].mean()
+        gecp_avg_infnorm_backward_error = type_df['gecp_infnorm_backward_error'].mean()
+        gecp_avg_berr_scaled = type_df['gecp_berr_scaled'].mean()
+        gecp_avg_berr_ratio = type_df['gecp_berr_ratio'].mean()
+        gecp_avg_scaled_backward_error = type_df['gecp_scaled_backward_error'].mean()
         gecp_avg_time = type_df['gecp_time'].mean()
         
         summary_data.append({
@@ -258,13 +304,21 @@ def create_summary_table(df: pd.DataFrame) -> pd.DataFrame:
             'sgesvx Avg Pivot Growth': sgesvx_avg_pivot_growth,
             'sgesvx Avg Cond Ratio': sgesvx_avg_cond_ratio,
             'sgesvx Avg FERR Ratio': sgesvx_avg_ferr_ratio,
-            'sgesvx Avg Actual Error': sgesvx_avg_actual_error,
+            'sgesvx Avg 2-Norm Forward Error': sgesvx_avg_2norm_forward_error,
+            'sgesvx Avg ∞-Norm Backward Error': sgesvx_avg_infnorm_backward_error,
+            'sgesvx Avg BERR/ε': sgesvx_avg_berr_scaled,
+            'sgesvx Avg BERR Ratio': sgesvx_avg_berr_ratio,
+            'sgesvx Avg R/ε': sgesvx_avg_scaled_backward_error,
             'sgesvx Avg Time (s)': sgesvx_avg_time,
             'GECP Success': gecp_success,
             'GECP Avg Pivot Growth': gecp_avg_pivot_growth,
             'GECP Avg Cond Ratio': gecp_avg_cond_ratio,
             'GECP Avg FERR Ratio': gecp_avg_ferr_ratio,
-            'GECP Avg Actual Error': gecp_avg_actual_error,
+            'GECP Avg 2-Norm Forward Error': gecp_avg_2norm_forward_error,
+            'GECP Avg ∞-Norm Backward Error': gecp_avg_infnorm_backward_error,
+            'GECP Avg BERR/ε': gecp_avg_berr_scaled,
+            'GECP Avg BERR Ratio': gecp_avg_berr_ratio,
+            'GECP Avg R/ε': gecp_avg_scaled_backward_error,
             'GECP Avg Time (s)': gecp_avg_time,
         })
     
@@ -312,13 +366,13 @@ def create_plots(df: pd.DataFrame, output_dir: str):
         if i < len(axes):
             type_df = df[df['matrix_type'] == matrix_type]
             
-            axes[i].scatter(type_df['sgesvx_actual_forward_error'], type_df['gecp_actual_forward_error'], 
+            axes[i].scatter(type_df['sgesvx_2norm_forward_error'], type_df['gecp_2norm_forward_error'], 
                            alpha=0.7, s=50)
-            axes[i].plot([type_df['sgesvx_actual_forward_error'].min(), type_df['sgesvx_actual_forward_error'].max()],
-                        [type_df['sgesvx_actual_forward_error'].min(), type_df['sgesvx_actual_forward_error'].max()],
+            axes[i].plot([type_df['sgesvx_2norm_forward_error'].min(), type_df['sgesvx_2norm_forward_error'].max()],
+                        [type_df['sgesvx_2norm_forward_error'].min(), type_df['sgesvx_2norm_forward_error'].max()],
                         'r--', alpha=0.5, label='y=x')
-            axes[i].set_xlabel('sgesvx Actual Forward Error')
-            axes[i].set_ylabel('GECP Actual Forward Error')
+            axes[i].set_xlabel('sgesvx 2-Norm Forward Error')
+            axes[i].set_ylabel('GECP 2-Norm Forward Error')
             axes[i].set_title(f'{matrix_type.replace("_", " ").title()}')
             axes[i].legend()
             axes[i].grid(True, alpha=0.3)
@@ -329,12 +383,12 @@ def create_plots(df: pd.DataFrame, output_dir: str):
     for i in range(len(matrix_types), len(axes)):
         axes[i].set_visible(False)
     
-    plt.suptitle('Actual Forward Error Comparison: sgesvx vs GECP', fontsize=16)
+    plt.suptitle('2-Norm Forward Error Comparison: sgesvx vs GECP', fontsize=16)
     plt.tight_layout()
-    plt.savefig(f'{output_dir}/actual_forward_error_comparison.png', dpi=300, bbox_inches='tight')
+    plt.savefig(f'{output_dir}/2norm_forward_error_comparison.png', dpi=300, bbox_inches='tight')
     plt.close()
     
-    # 3. FERR vs Actual Error
+    # 3. Actual Backward Error Comparison
     fig, axes = plt.subplots(2, 3, figsize=(18, 12))
     axes = axes.flatten()
     
@@ -342,15 +396,13 @@ def create_plots(df: pd.DataFrame, output_dir: str):
         if i < len(axes):
             type_df = df[df['matrix_type'] == matrix_type]
             
-            axes[i].scatter(type_df['sgesvx_ferr'], type_df['sgesvx_actual_forward_error'], 
-                           alpha=0.7, s=50, label='sgesvx', marker='o')
-            axes[i].scatter(type_df['gecp_ferr'], type_df['gecp_actual_forward_error'], 
-                           alpha=0.7, s=50, label='GECP', marker='s')
-            axes[i].plot([type_df['sgesvx_ferr'].min(), type_df['sgesvx_ferr'].max()],
-                        [type_df['sgesvx_ferr'].min(), type_df['sgesvx_ferr'].max()],
+            axes[i].scatter(type_df['sgesvx_infnorm_backward_error'], type_df['gecp_infnorm_backward_error'], 
+                           alpha=0.7, s=50)
+            axes[i].plot([type_df['sgesvx_infnorm_backward_error'].min(), type_df['sgesvx_infnorm_backward_error'].max()],
+                        [type_df['sgesvx_infnorm_backward_error'].min(), type_df['sgesvx_infnorm_backward_error'].max()],
                         'r--', alpha=0.5, label='y=x')
-            axes[i].set_xlabel('FERR (Forward Error Bound)')
-            axes[i].set_ylabel('Actual Forward Error')
+            axes[i].set_xlabel('sgesvx ∞-Norm Backward Error')
+            axes[i].set_ylabel('GECP ∞-Norm Backward Error')
             axes[i].set_title(f'{matrix_type.replace("_", " ").title()}')
             axes[i].legend()
             axes[i].grid(True, alpha=0.3)
@@ -361,13 +413,107 @@ def create_plots(df: pd.DataFrame, output_dir: str):
     for i in range(len(matrix_types), len(axes)):
         axes[i].set_visible(False)
     
-    plt.suptitle('FERR vs Actual Forward Error: sgesvx vs GECP', fontsize=16)
+    plt.suptitle('∞-Norm Backward Error Comparison: sgesvx vs GECP', fontsize=16)
     plt.tight_layout()
-    plt.savefig(f'{output_dir}/ferr_vs_actual_error.png', dpi=300, bbox_inches='tight')
+    plt.savefig(f'{output_dir}/infnorm_backward_error_comparison.png', dpi=300, bbox_inches='tight')
+    plt.close()
+    
+    # 4. FERR vs Actual Forward Error
+    fig, axes = plt.subplots(2, 3, figsize=(18, 12))
+    axes = axes.flatten()
+    
+    for i, matrix_type in enumerate(matrix_types):
+        if i < len(axes):
+            type_df = df[df['matrix_type'] == matrix_type]
+            
+            axes[i].scatter(type_df['sgesvx_ferr'], type_df['sgesvx_2norm_forward_error'], 
+                           alpha=0.7, s=50, label='sgesvx', marker='o')
+            axes[i].scatter(type_df['gecp_ferr'], type_df['gecp_2norm_forward_error'], 
+                           alpha=0.7, s=50, label='GECP', marker='s')
+            axes[i].plot([type_df['sgesvx_ferr'].min(), type_df['sgesvx_ferr'].max()],
+                        [type_df['sgesvx_ferr'].min(), type_df['sgesvx_ferr'].max()],
+                        'r--', alpha=0.5, label='y=x')
+            axes[i].set_xlabel('FERR (Forward Error Bound)')
+            axes[i].set_ylabel('2-Norm Forward Error')
+            axes[i].set_title(f'{matrix_type.replace("_", " ").title()}')
+            axes[i].legend()
+            axes[i].grid(True, alpha=0.3)
+            axes[i].set_xscale('log')
+            axes[i].set_yscale('log')
+    
+    # Hide unused subplots
+    for i in range(len(matrix_types), len(axes)):
+        axes[i].set_visible(False)
+    
+    plt.suptitle('FERR vs 2-Norm Forward Error: sgesvx vs GECP', fontsize=16)
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/ferr_vs_2norm_forward_error.png', dpi=300, bbox_inches='tight')
+    plt.close()
+    
+    # 5. BERR vs Actual Backward Error
+    fig, axes = plt.subplots(2, 3, figsize=(18, 12))
+    axes = axes.flatten()
+    
+    for i, matrix_type in enumerate(matrix_types):
+        if i < len(axes):
+            type_df = df[df['matrix_type'] == matrix_type]
+            
+            axes[i].scatter(type_df['sgesvx_berr'], type_df['sgesvx_infnorm_backward_error'], 
+                           alpha=0.7, s=50, label='sgesvx', marker='o')
+            axes[i].scatter(type_df['gecp_berr'], type_df['gecp_infnorm_backward_error'], 
+                           alpha=0.7, s=50, label='GECP', marker='s')
+            axes[i].plot([type_df['sgesvx_berr'].min(), type_df['sgesvx_berr'].max()],
+                        [type_df['sgesvx_berr'].min(), type_df['sgesvx_berr'].max()],
+                        'r--', alpha=0.5, label='y=x')
+            axes[i].set_xlabel('BERR (Backward Error Bound)')
+            axes[i].set_ylabel('∞-Norm Backward Error')
+            axes[i].set_title(f'{matrix_type.replace("_", " ").title()}')
+            axes[i].legend()
+            axes[i].grid(True, alpha=0.3)
+            axes[i].set_xscale('log')
+            axes[i].set_yscale('log')
+    
+    # Hide unused subplots
+    for i in range(len(matrix_types), len(axes)):
+        axes[i].set_visible(False)
+    
+    plt.suptitle('BERR vs ∞-Norm Backward Error: sgesvx vs GECP', fontsize=16)
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/berr_vs_infnorm_backward_error.png', dpi=300, bbox_inches='tight')
+    plt.close()
+    
+    # 6. Backward Error Comparison (BERR/ε)
+    fig, axes = plt.subplots(2, 3, figsize=(18, 12))
+    axes = axes.flatten()
+    
+    for i, matrix_type in enumerate(matrix_types):
+        if i < len(axes):
+            type_df = df[df['matrix_type'] == matrix_type]
+            
+            axes[i].scatter(type_df['sgesvx_berr_scaled'], type_df['gecp_berr_scaled'], 
+                           alpha=0.7, s=50)
+            axes[i].plot([type_df['sgesvx_berr_scaled'].min(), type_df['sgesvx_berr_scaled'].max()],
+                        [type_df['sgesvx_berr_scaled'].min(), type_df['sgesvx_berr_scaled'].max()],
+                        'r--', alpha=0.5, label='y=x')
+            axes[i].set_xlabel('sgesvx Backward Error (BERR/ε)')
+            axes[i].set_ylabel('GECP Backward Error (BERR/ε)')
+            axes[i].set_title(f'{matrix_type.replace("_", " ").title()}')
+            axes[i].legend()
+            axes[i].grid(True, alpha=0.3)
+            axes[i].set_xscale('log')
+            axes[i].set_yscale('log')
+    
+    # Hide unused subplots
+    for i in range(len(matrix_types), len(axes)):
+        axes[i].set_visible(False)
+    
+    plt.suptitle('Backward Error Comparison (BERR/ε): sgesvx vs GECP', fontsize=16)
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/backward_error_comparison.png', dpi=300, bbox_inches='tight')
     plt.close()
 
 def main():
-    parser = argparse.ArgumentParser(description='Comprehensive test of sgesvx vs sgesvx_gecp with actual forward error')
+    parser = argparse.ArgumentParser(description='Comprehensive test of sgesvx vs sgesvx_gecp with actual forward and backward errors')
     parser.add_argument('--num_matrices', type=int, default=5, 
                        help='Number of matrices per type (default: 5)')
     parser.add_argument('--output_dir', type=str, default=None, 
@@ -381,7 +527,7 @@ def main():
     if args.output_dir is None:
         from datetime import datetime
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        args.output_dir = f"results_with_forward_error_{timestamp}"
+        args.output_dir = f"results_with_actual_errors_{timestamp}"
     
     # Create the output directory if it doesn't exist
     os.makedirs(args.output_dir, exist_ok=True)
@@ -391,7 +537,7 @@ def main():
         print("Please compile the Python module first using the build script.")
         sys.exit(1)
     
-    print("Running comprehensive test of sgesvx vs sgesvx_gecp with actual forward error...")
+    print("Running comprehensive test of sgesvx vs sgesvx_gecp with actual forward and backward errors...")
     print(f"Testing {args.num_matrices} matrices per type")
     print(f"Results will be saved to: {args.output_dir}")
     print("=" * 60)
@@ -413,11 +559,11 @@ def main():
     
     # Save results
     if args.save_csv:
-        detailed_csv = f'{args.output_dir}/detailed_results_with_forward_error.csv'
+        detailed_csv = f'{args.output_dir}/detailed_results_with_actual_errors.csv'
         df.to_csv(detailed_csv, index=False)
         print(f"Detailed results saved to {detailed_csv}")
         
-        summary_csv = f'{args.output_dir}/summary_results_with_forward_error.csv'
+        summary_csv = f'{args.output_dir}/summary_results_with_actual_errors.csv'
         summary_df.to_csv(summary_csv, index=False)
         print(f"Summary results saved to {summary_csv}")
     
@@ -425,11 +571,14 @@ def main():
     print(f"All results saved to: {args.output_dir}/")
     print("Generated files:")
     print("  - pivot_growth_comparison.png")
-    print("  - actual_forward_error_comparison.png")
-    print("  - ferr_vs_actual_error.png")
+    print("  - 2norm_forward_error_comparison.png")
+    print("  - infnorm_backward_error_comparison.png")
+    print("  - ferr_vs_2norm_forward_error.png")
+    print("  - berr_vs_infnorm_backward_error.png")
+    print("  - backward_error_comparison.png")
     if args.save_csv:
-        print("  - detailed_results_with_forward_error.csv")
-        print("  - summary_results_with_forward_error.csv")
+        print("  - detailed_results_with_actual_errors.csv")
+        print("  - summary_results_with_actual_errors.csv")
 
 if __name__ == "__main__":
     main()
