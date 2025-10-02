@@ -383,7 +383,7 @@
       EXTERNAL           LSAME, SLAMCH, SLANGE, SLANTR
 *     ..
 *     .. External Subroutines ..
-      EXTERNAL           SGECON, SGEEQU, SGERFS, SGETRF, SGETRS,
+      EXTERNAL           SGECON, SGEEQU, SGERFS, SGETF2, SGETRS,
      $                   SLACPY,
      $                   SLAQGE, XERBLA
 *     ..
@@ -513,7 +513,7 @@
 *        Compute the LU factorization of A.
 *
          CALL SLACPY( 'Full', N, N, A, LDA, AF, LDAF )
-         CALL SGETRF( N, N, AF, LDAF, IPIV, INFO )
+         CALL SGETF2( N, N, AF, LDAF, IPIV, INFO )
 *
 *        Return if INFO is non-zero.
 *
