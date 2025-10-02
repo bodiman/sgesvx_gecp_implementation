@@ -1,0 +1,43 @@
+python module lapack_solver
+    interface
+        subroutine sgesvx(fact, trans, n, nrhs, a, lda, af, ldaf, ipiv, equed, r, c, b, ldb, x, ldx, rcond, ferr, berr, work, iwork, info)
+            character(len=1), intent(in) :: fact, trans
+            integer, intent(in) :: n, nrhs, lda, ldaf, ldb, ldx
+            real, intent(inout), dimension(lda,*) :: a
+            real, intent(inout), dimension(ldaf,*) :: af
+            integer, intent(inout), dimension(*) :: ipiv
+            character(len=1), intent(inout) :: equed
+            real, intent(inout), dimension(*) :: r, c
+            real, intent(inout), dimension(ldb,*) :: b
+            real, intent(inout), dimension(ldx,*) :: x
+            real, intent(out) :: rcond
+            real, intent(inout), dimension(*) :: ferr, berr
+            real, intent(inout), dimension(*) :: work
+            integer, intent(inout), dimension(*) :: iwork
+            integer, intent(out) :: info
+        end subroutine sgesvx
+
+        subroutine sgesvx_gecp(fact, trans, n, nrhs, a, lda, af, ldaf, ipiv, jpiv, equed, r, c, b, ldb, x, ldx, rcond, ferr, berr, work, iwork, info)
+            character(len=1), intent(in) :: fact, trans
+            integer, intent(in) :: n, nrhs, lda, ldaf, ldb, ldx
+            real, intent(inout), dimension(lda,*) :: a
+            real, intent(inout), dimension(ldaf,*) :: af
+            integer, intent(inout), dimension(*) :: ipiv, jpiv
+            character(len=1), intent(inout) :: equed
+            real, intent(inout), dimension(*) :: r, c
+            real, intent(inout), dimension(ldb,*) :: b
+            real, intent(inout), dimension(ldx,*) :: x
+            real, intent(out) :: rcond
+            real, intent(inout), dimension(*) :: ferr, berr
+            real, intent(inout), dimension(*) :: work
+            integer, intent(inout), dimension(*) :: iwork
+            integer, intent(out) :: info
+        end subroutine sgesvx_gecp
+
+        subroutine isamax_2d(m, n, lda, a, start_idx, i, j)
+            integer, intent(in) :: m, n, lda, start_idx
+            real, intent(in), dimension(lda,*) :: a
+            integer, intent(out) :: i, j
+        end subroutine isamax_2d
+    end interface
+end python module lapack_solver
